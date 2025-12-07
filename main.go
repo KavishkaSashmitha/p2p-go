@@ -10,48 +10,52 @@ import (
 	"time"
 )
 
+var NODE_NAME = os.Getenv("NODE_NAME")
+var NODE_IP = os.Getenv("NODE_IP") // Node's real IP
+
 type Message struct {
 	Event     string                 `json:"event"`
 	Type      string                 `json:"type"`
 	Sender    string                 `json:"sender"`
+	SenderIP  string                 `json:"sender_ip"`
 	Targets   []string               `json:"targets"`
 	Payload   map[string]interface{} `json:"payload"`
 	Timestamp int64                  `json:"timestamp"`
 }
-
-var NODE_NAME = os.Getenv("NODE_NAME")
 
 func buildMessage(event, msgType string, targets []string, payload map[string]interface{}) Message {
 	return Message{
 		Event:     event,
 		Type:      msgType,
 		Sender:    NODE_NAME,
+		SenderIP:  NODE_IP,
 		Targets:   targets,
 		Payload:   payload,
 		Timestamp: time.Now().Unix(),
 	}
 }
 
-func sendData(msg Message, commType string, targetNodes []string) {
+func sendData(msg Message, targets []string) {
 	body, _ := json.Marshal(msg)
-
-	for _, node := range targetNodes {
-		if commType == "UNICAST" && node != targetNodes[0] {
+	for _, ip := range targets {
+		if ip == NODE_IP {
 			continue
 		}
-
-		url := fmt.Sprintf("http://%s:8080/receive", node)
-		http.Post(url, "application/json", bytes.NewBuffer(body))
+		_, err := http.Post("http://"+ip+":8080/receive",
+			"application/json",
+			bytes.NewBuffer(body))
+		if err != nil {
+			fmt.Println("send error:", err)
+		}
 	}
 }
 
 func receiveHandler(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
-
 	var msg Message
-	json.Unmarshal(body, &msg)
+	_ = json.Unmarshal(body, &msg)
 
-	fmt.Println("\n📥 RECEIVED ON:", NODE_NAME)
+	fmt.Println("\n📥 RECEIVED ON NODE:", NODE_NAME, "(", NODE_IP, ")")
 	out, _ := json.MarshalIndent(msg, "", "  ")
 	fmt.Println(string(out))
 
@@ -59,9 +63,8 @@ func receiveHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	fmt.Println("P2P Daemon running on:", NODE_NAME)
+	fmt.Println("Node Daemon running on:", NODE_NAME, "IP:", NODE_IP)
 
 	http.HandleFunc("/receive", receiveHandler)
-
 	http.ListenAndServe(":8080", nil)
 }

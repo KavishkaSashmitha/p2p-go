@@ -1,27 +1,33 @@
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
-  name: p2p-go-daemon
+  name: node-daemon
   namespace: kube-system
 spec:
   selector:
     matchLabels:
-      app: p2p-go-daemon
+      app: node-daemon
   template:
     metadata:
       labels:
-        app: p2p-go-daemon
+        app: node-daemon
     spec:
+      hostNetwork: true          # KEY: pod uses node network
       tolerations:
       - operator: Exists
       containers:
-      - name: p2p-go-daemon
-        image: p2p-go-daemon:latest
+      - name: node-daemon
+        image: node-daemon:latest
         imagePullPolicy: IfNotPresent
         env:
         - name: NODE_NAME
           valueFrom:
             fieldRef:
               fieldPath: spec.nodeName
+        - name: NODE_IP
+          valueFrom:
+            fieldRef:
+              fieldPath: status.hostIP   # IMPORTANT: node IP
         ports:
         - containerPort: 8080
+          hostPort: 8080                 # binds daemon to node port 8080
